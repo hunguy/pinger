@@ -988,18 +988,18 @@ function playSelectedSound(name) {
 
 const menuEl = document.getElementById("config-menu");
 const menuOpenBtn = document.getElementById("menu-open");
-document.getElementById("menu-close").addEventListener("click", () => {
-  menuEl.hidden = true;
-  menuOpenBtn.hidden = false;
-});
-menuOpenBtn.addEventListener("click", () => {
-  menuEl.hidden = false;
-  menuOpenBtn.hidden = true;
+function setMenuOpen(open) {
+  menuEl.hidden = !open;
+  menuOpenBtn.hidden = open;
+}
+document.getElementById("menu-close").addEventListener("click", () => setMenuOpen(false));
+menuOpenBtn.addEventListener("click", () => setMenuOpen(true));
+// Tapping anywhere outside the menu closes it.
+document.addEventListener("pointerdown", (event) => {
+  if (!menuEl.hidden && !menuEl.contains(event.target)) setMenuOpen(false);
 });
 // Phones open with the menu closed so the sheet does not cover the clock.
-const startClosed = innerWidth <= 480;
-menuEl.hidden = startClosed;
-menuOpenBtn.hidden = !startClosed;
+setMenuOpen(innerWidth > 480);
 
 const els = {
   start: document.getElementById("f-start"),
