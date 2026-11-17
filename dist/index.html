@@ -292,6 +292,64 @@
     text-transform: uppercase;
     color: rgba(255, 255, 255, 0.5);
   }
+  .controls-hud[hidden] {
+    display: none;
+  }
+
+  /* Hamburger shown while the menu is closed; ✕ badge rides on the menu's corner. */
+  .menu-toggle {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 14px;
+    border: 1px solid var(--w-pill-border);
+    background: var(--w-pill-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    color: var(--w-pill-text);
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 100;
+  }
+
+  .menu-toggle[hidden] {
+    display: none;
+  }
+
+  .hud-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .hud-close {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 1px solid var(--w-pill-border);
+    background: transparent;
+    color: var(--w-pill-sub);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .hud-close:hover {
+    background: var(--w-bg);
+    color: var(--w-pill-text);
+  }
+
   .hud-status strong {
     color: var(--w-pill-text);
     font-weight: 600;
@@ -308,11 +366,16 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px 12px;
-      padding: 14px;
+      padding: 14px 14px 10px;
     }
 
-    .hud-status {
-      align-self: center;
+    .hud-close {
+      width: 24px;
+      height: 24px;
+    }
+
+    .hud-foot {
+      grid-column: 1 / -1;
     }
 
     /* Narrow cells: let the control take the leftover width so labels never wrap. */
@@ -326,6 +389,15 @@
       flex: 1 1 0;
       min-width: 0;
       height: 30px;
+    }
+  }
+
+  /* Phones: one control per row, scrollable if the screen is short. */
+  @media (max-width: 480px) {
+    .controls-hud {
+      grid-template-columns: 1fr;
+      max-height: calc(100dvh - 20px);
+      overflow-y: auto;
     }
   }
 
@@ -347,7 +419,7 @@
 <svg class="dial-svg" height="600" id="dial-canvas" viewbox="0 0 600 600" width="600">
 <defs>
 <!-- userSpaceOnUse: a horizontal/vertical marker has a zero-area bbox, which would collapse an objectBoundingBox filter region and hide it -->
-<filter filterUnits="userSpaceOnUse" height="600" id="glow-accent" width="600" x="0" y="0">
+<filter filterUnits="userSpaceOnUse" height="1500" id="glow-accent" width="1500" x="-450" y="-450">
 <fegaussianblur result="blur" stddeviation="4.5"></fegaussianblur>
 <fecomposite in="SourceGraphic" in2="blur" operator="over"></fecomposite>
 </filter>
@@ -414,6 +486,7 @@
 <div class="dot-pip" data-index="4"></div>
 </div>
 </div>
+<button aria-label="Open settings" class="menu-toggle" id="menu-open">☰</button>
 <div class="controls-hud" id="config-menu">
 <div class="hud-row">
 <label for="f-start">Start</label>
@@ -457,8 +530,9 @@
 </select>
 </div>
 <div class="hud-row">
+<!-- the ring numeral for 12 sits at the slider radius, so past ~292 it leaves the card; the range goes further on purpose -->
 <label for="f-size">Radius</label>
-<input id="f-size" type="range" min="160" max="340" value="265"/>
+<input id="f-size" type="range" min="160" max="570" value="265"/>
 </div>
 <div class="hud-row">
 <label for="f-zoom">Zoom</label>
@@ -476,7 +550,10 @@
 <button class="hud-btn primary" id="btn-start">Start</button>
 <button class="hud-btn" id="btn-pause" disabled>Pause</button>
 </div>
+<div class="hud-foot">
 <div class="hud-status"><strong id="status-label">Idle</strong></div>
+<button aria-label="Close settings" class="hud-close" id="menu-close">✕</button>
+</div>
 </div>
 </div>
 <script>
@@ -908,6 +985,21 @@ function playSelectedSound(name) {
   if (audioCtx.state === "suspended") audioCtx.resume();
   (SOUNDS[name] || SOUNDS.Beep)();
 }
+
+const menuEl = document.getElementById("config-menu");
+const menuOpenBtn = document.getElementById("menu-open");
+document.getElementById("menu-close").addEventListener("click", () => {
+  menuEl.hidden = true;
+  menuOpenBtn.hidden = false;
+});
+menuOpenBtn.addEventListener("click", () => {
+  menuEl.hidden = false;
+  menuOpenBtn.hidden = true;
+});
+// Phones open with the menu closed so the sheet does not cover the clock.
+const startClosed = innerWidth <= 480;
+menuEl.hidden = startClosed;
+menuOpenBtn.hidden = !startClosed;
 
 const els = {
   start: document.getElementById("f-start"),
