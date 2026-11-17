@@ -7,8 +7,10 @@ bottom left counts down to the next ping, and shows the current theme name for
 five seconds when you click one of the dots under the widget.
 
 The app is one file — [dist/index.html](dist/index.html) — with its CSS and JS
-inline. No build step, no dependencies, no network requests, and `dist/` is the
-folder Netlify should publish.
+inline; the only external request is the Geist font from Google Fonts. No build
+step, and `dist/` is the folder Netlify should publish. The site icon is
+[dist/icon.png](dist/icon.png) (512px) plus `dist/apple-touch-icon.png`, both
+rendered from the widget itself at 1h20m10s.
 
 ## Configuration
 
