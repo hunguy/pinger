@@ -1069,7 +1069,8 @@ function applyConfig(source) {
     state.scheduledStartMs = win.startMs;
     state.runEndMs = win.endMs;
     state.runLimitMs = state.config.durationSec * 1000;
-    if (Date.now() >= win.startMs) beginRunning(win.endMs - Date.now());
+    // Elapsed counts from the scheduled start, so the limit is the whole window, not what is left.
+    if (Date.now() >= win.startMs) beginRunning(win.endMs - win.startMs);
   } else if (state.status === "running" || state.status === "paused") {
     if (source === "f-duration") state.runLimitMs = state.config.durationSec * 1000;
     // count pings from the new interval rather than the old cycle's index
@@ -1122,9 +1123,14 @@ function updateStatusUI() {
 
 function beginRunning(limitMs) {
   state.runLimitMs = limitMs;
-  state.activeElapsedMs = 0;
-  state.elapsedAnchorMs = performance.now();
-  state.lastIntervalIndexPlayed = 0;
+  const intervalMs = state.config.intervalSec * 1000;
+  // Elapsed runs off the scheduled start, so a Start clicked mid-window joins the
+  // fixed ping grid (next tone in 10m, not 15m) instead of opening a fresh cycle.
+  const intoRunMs = Math.max(0, Date.now() - state.scheduledStartMs);
+  state.activeElapsedMs = intoRunMs;
+  state.elapsedAnchorMs = performance.now() - intoRunMs;
+  const cycle = Math.floor(intoRunMs / intervalMs);
+  state.lastIntervalIndexPlayed = intoRunMs % intervalMs < SECOND_MS ? cycle - 1 : cycle;
   state.status = "running";
 }
 
@@ -1141,7 +1147,7 @@ function startSession() {
 
   if (Date.now() >= win.startMs) {
     // Start time already passed but the window is still open: run now, ending on schedule.
-    beginRunning(win.endMs - Date.now());
+    beginRunning(win.endMs - win.startMs);
   } else {
     state.runLimitMs = state.config.durationSec * 1000;
     state.status = "scheduled";
@@ -1229,6 +1235,35 @@ document.querySelectorAll(".dot-pip").forEach((dot) => {
 });
 [els.zoom, els.offX, els.offY].forEach((el) => el.addEventListener("input", applyDial));
 els.size.addEventListener("input", () => setupDialGeometry(Number(els.size.value)));
+
+// Menu settings survive a reload via localStorage. Values are validated on read
+// because storage can hold anything; invalid entries fall back to the defaults.
+const CONFIG_KEY = "pinger-config";
+const configInputs = Object.values(els).filter((el) => el.matches("input, select"));
+
+try {
+  const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}");
+  for (const el of configInputs) {
+    const v = saved[el.id];
+    const valid = el.type === "time" ? /^\d{2}:\d{2}$/.test(v)
+      : el.type === "range" ? v !== "" && Number.isFinite(Number(v))
+        : [...el.options].some((o) => o.value === v);
+    if (valid) {
+      el.value = v;
+      // A value the control itself rejected (e.g. 25:99 on a time input) falls back to the markup default.
+      if (el.value === "") el.value = el.defaultValue;
+    }
+  }
+} catch {}
+setupDialGeometry(Number(els.size.value));
+
+const saveConfig = () => {
+  try {
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(Object.fromEntries(configInputs.map((el) => [el.id, el.value]))));
+  } catch {}
+};
+document.getElementById("config-menu").addEventListener("input", saveConfig);
+document.getElementById("config-menu").addEventListener("change", saveConfig);
 
 selectFinish(1);
 updateStatusUI();

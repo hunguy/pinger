@@ -13,6 +13,9 @@
 - Interval options: `5s`, `5m`, `10m`, `15m`, `30m`, `1h`.
 - Sound options are built-in generated tones (no uploaded files, no external assets).
 - Clock behavior:
+  - Pings are fixed to `start + delay + n × interval`. Starting after that grid has begun joins it: the next ping is the next boundary and the countdown shows the time left to it.
+- Menu settings persist in `localStorage` across reloads; the active finish and session state do not.
+- The run opens with a ping at start + delay, then pings on every interval boundary.
   - During a run, hands count up from `0h0m0s`.
   - When elapsed interval reaches the selected interval, the display resets to `0h0m0s` and immediately starts the next cycle.
   - The reset is animated: hands sweep clockwise back to zero over ~600ms rather than jumping.

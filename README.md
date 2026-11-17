@@ -1,10 +1,11 @@
 # Minimalist Clock Pinger
 
 A scheduler-driven sound pinger built into a single-file clock widget. The clock
-counts up from zero inside each interval: at every interval boundary the hands
-sweep clockwise back to `0h0m0s` and the selected tone plays. The pill at the
-bottom left counts down to the next ping, and shows the current theme name for
-five seconds when you click one of the dots under the widget.
+counts up from zero inside each interval: the run opens with a ping at start +
+delay, and at every interval boundary after that the hands sweep clockwise back
+to `0h0m0s` and the selected tone plays. The pill at the bottom left counts down
+to the next ping, and shows the current theme name for five seconds when you
+click one of the dots under the widget.
 
 The app is one file — [dist/index.html](dist/index.html) — with its CSS and JS
 inline; the only external request is the Geist font from Google Fonts. No build
@@ -29,8 +30,13 @@ The glass menu (bottom dock on narrow windows, top right on wide ones) sets:
 
 Interval, duration and sound changes apply to a run already in progress; start
 time and delay only reshape a session that has not started yet. Every slider
-applies live while you drag it. Settings are not persisted — a page reload
-returns to the defaults.
+applies live while you drag it. Settings are saved in the browser's
+`localStorage`, so a reload keeps every menu value; the theme choice and any run
+in progress are not saved.
+
+Pings sit on a fixed grid at `start + delay + n × interval`. Pressing **Start**
+after that grid has begun joins it: the next tone is the next boundary, not a
+full interval later, and the pill counts down the time actually left.
 
 The menu closes with the ✕ in its footer, or by tapping anywhere outside it, and
 reopens with the ☰ button in the top right corner. At phone widths (≤480px) it
