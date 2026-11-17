@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Dynamic Radial Clock Widget</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&amp;family=Geist:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  :root {
+    /* Stage default */
+    --stage-bg: #141416;
+    --widget-shadow: 0 40px 100px -20px rgba(0,0,0,0.65), 0 20px 40px -15px rgba(0,0,0,0.5);
+    
+    /* 17 Widget tokens for active theme */
+    --w-bg: #1d1e22;
+    --w-border: rgba(255, 255, 255, 0.07);
+    --w-inner-glow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 2px 0 rgba(0, 0, 0, 0.6);
+    --w-ray: rgba(255, 255, 255, 0.04);
+    --w-tick-minor: rgba(255, 255, 255, 0.14);
+    --w-tick-major: #76ea19;
+    --w-tick-glow: 0 0 10px rgba(118, 234, 25, 0.6);
+    --w-num: rgba(255, 255, 255, 0.45);
+    --w-hand-hour: #32353b;
+    --w-hand-min: #2a2d33;
+    --w-hand-inlay: #76ea19;
+    --w-hand-sec: #ff8412;
+    --w-hub: #3a3e47;
+    --w-hub-dot: #ff8412;
+    --w-pill-bg: rgba(255, 255, 255, 0.06);
+    --w-pill-border: rgba(255, 255, 255, 0.08);
+    --w-pill-text: #ffffff;
+    --w-pill-sub: rgba(255, 255, 255, 0.45);
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--stage-bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+    transition: background-color 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* 1080x1080 stage scaled to viewport */
+  #viewport-wrapper {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  #stage {
+    width: 1080px;
+    height: 1080px;
+    transform-origin: center center;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 40px;
+  }
+
+  /* Widget Container (600x600) */
+  .widget-shell {
+    width: 600px;
+    height: 600px;
+    position: relative;
+    border-radius: 120px;
+    box-shadow: var(--widget-shadow);
+    transition: box-shadow 0.8s ease;
+  }
+
+  .widget-layer {
+    position: absolute;
+    inset: 0;
+    border-radius: 120px;
+    overflow: hidden;
+    background: var(--w-bg);
+    box-shadow: var(--w-inner-glow);
+    border: 1px solid var(--w-border);
+    will-change: transform, opacity;
+  }
+
+  /* Dial elements */
+  .dial-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* Pills */
+  .pill-style {
+    position: absolute;
+    bottom: 50px;
+    left: 56px;
+    height: 48px;
+    padding: 0 24px;
+    border-radius: 24px;
+    background: var(--w-pill-bg);
+    border: 1px solid var(--w-pill-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-family: 'Geist', sans-serif;
+    font-size: 19px;
+    color: var(--w-pill-text);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12), inset 0 1px 1px rgba(255,255,255,0.08);
+    white-space: nowrap;
+    z-index: 10;
+  }
+
+  #style-time {
+    font-family: 'Geist Mono', monospace;
+    font-size: 22px;
+    color: var(--w-pill-sub);
+  }
+
+  #style-label {
+    display: none;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .pill-style.show-label #style-time {
+    display: none;
+  }
+
+  .pill-style.show-label #style-label {
+    display: inline-flex;
+  }
+
+  .style-title {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .style-index {
+    font-family: 'Geist Mono', monospace;
+    font-size: 15px;
+    color: var(--w-pill-sub);
+    letter-spacing: 0.05em;
+  }
+
+  /* Dots indicator under widget */
+  .theme-dots {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    z-index: 20;
+  }
+
+  .dot-pip {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background-color: var(--w-tick-minor);
+    transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+    cursor: pointer;
+  }
+
+  .dot-pip.active {
+    width: 28px;
+    border-radius: 6px;
+    background-color: var(--pip-accent, #ffffff);
+    box-shadow: 0 0 14px var(--pip-glow, rgba(255,255,255,0.4));
+  }
+
+  /* Config menu, fixed to the viewport so it stays legible at any stage scale */
+  .controls-hud {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--w-pill-bg);
+    border: 1px solid var(--w-pill-border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-radius: 24px;
+    padding: 18px;
+    font-family: 'Geist Mono', monospace;
+    font-size: 13px;
+    color: var(--w-pill-sub);
+    box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.5);
+    user-select: none;
+    z-index: 100;
+  }
+
+  .hud-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .hud-row label {
+    font-size: 10px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+
+  .controls-hud input[type="range"] {
+    flex: 0 0 150px;
+    height: 32px;
+    margin: 0;
+    background: transparent;
+    accent-color: var(--w-tick-major);
+    cursor: pointer;
+  }
+
+  .controls-hud input:not([type="range"]),
+  .controls-hud select {
+    flex: 0 0 150px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 10px;
+    border: 1px solid var(--w-pill-border);
+    background: var(--w-bg);
+    color: var(--w-pill-text);
+    font-family: inherit;
+    font-size: 13px;
+    color-scheme: var(--w-scheme, dark);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .controls-hud input:focus,
+  .controls-hud select:focus {
+    border-color: var(--w-tick-major);
+  }
+
+  .controls-hud select option {
+    background: var(--w-bg);
+    color: var(--w-pill-text);
+  }
+
+  .hud-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .hud-btn {
+    flex: 1;
+    height: 34px;
+    background: transparent;
+    border: 1px solid var(--w-pill-border);
+    color: var(--w-pill-sub);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 12px;
+    transition: all 0.2s;
+  }
+  .hud-btn:hover:not(:disabled) {
+    background: var(--w-bg);
+    color: var(--w-pill-text);
+  }
+  .hud-btn.primary {
+    background: var(--w-bg);
+    color: var(--w-pill-text);
+  }
+  .hud-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .hud-status {
+    font-size: 10px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.5);
+  }
+  .hud-status strong {
+    color: var(--w-pill-text);
+    font-weight: 600;
+  }
+
+  /* Narrow windows: dock a compact two-column menu below the widget. */
+  @media (max-width: 760px) {
+    .controls-hud {
+      top: auto;
+      bottom: 10px;
+      left: 16px;
+      right: 16px;
+      width: auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      padding: 14px;
+    }
+
+    .hud-status {
+      align-self: center;
+    }
+
+    /* Narrow cells: let the control take the leftover width so labels never wrap. */
+    .hud-row label {
+      white-space: nowrap;
+    }
+
+    .controls-hud input[type="range"],
+    .controls-hud input:not([type="range"]),
+    .controls-hud select {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 30px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="viewport-wrapper">
+<div id="stage">
+<!-- 600x600 rounded square widget -->
+<div class="widget-shell" id="widget-root">
+<div class="widget-layer" id="widget-surface">
+<!-- Dial SVG containing faint rays, ticks, numbers, hands, hub -->
+<svg class="dial-svg" height="600" id="dial-canvas" viewbox="0 0 600 600" width="600">
+<defs>
+<!-- userSpaceOnUse: a horizontal/vertical marker has a zero-area bbox, which would collapse an objectBoundingBox filter region and hide it -->
+<filter filterUnits="userSpaceOnUse" height="600" id="glow-accent" width="600" x="0" y="0">
+<fegaussianblur result="blur" stddeviation="4.5"></fegaussianblur>
+<fecomposite in="SourceGraphic" in2="blur" operator="over"></fecomposite>
+</filter>
+<filter height="160%" id="hand-shadow" width="160%" x="-30%" y="-30%">
+<fedropshadow dx="-2" dy="5" flood-color="rgba(0,0,0,0.4)" stddeviation="6"></fedropshadow>
+</filter>
+<lineargradient id="hub-grad" x1="0%" x2="100%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="rgba(255,255,255,0.18)"></stop>
+<stop offset="100%" stop-color="rgba(0,0,0,0.5)"></stop>
+</lineargradient>
+</defs>
+<!-- Dial Center is at (170, 300) to showcase the prominent right arc -->
+<!-- dial-root carries the live radius and x/y offset transforms -->
+<g id="dial-root">
+<g id="dial-rays"></g>
+<g id="dial-ticks"></g>
+<g id="dial-major-pills"></g>
+<g id="dial-numbers"></g>
+<!-- Clock Hands (Rotated around Hub at 170, 300) -->
+<!-- Hour Hand -->
+<g filter="url(#hand-shadow)" id="hour-group">
+<!-- Outer body -->
+<rect fill="#32353b" height="14" id="hour-body" rx="7" width="160" x="156" y="293"></rect>
+<!-- Accent Inlay -->
+<rect fill="#76ea19" height="4" id="hour-inlay" rx="2" width="68" x="220" y="298"></rect>
+</g>
+<!-- Minute Hand -->
+<g filter="url(#hand-shadow)" id="min-group">
+<!-- Outer body -->
+<rect fill="#2a2d33" height="12" id="min-body" rx="6" width="235" x="158" y="294"></rect>
+<!-- Accent Inlay -->
+<rect fill="#76ea19" height="3" id="min-inlay" rx="1.5" width="115" x="238" y="298.5"></rect>
+</g>
+<!-- Second Hand (Long elegant needle) -->
+<g filter="url(#hand-shadow)" id="sec-group">
+<line id="sec-tail" stroke="#ff8412" stroke-linecap="round" stroke-width="2.5" x1="100" x2="170" y1="300" y2="300"></line>
+<line id="sec-needle" stroke="#ff8412" stroke-linecap="round" stroke-width="2.5" x1="170" x2="435" y1="300" y2="300"></line>
+<circle cx="170" cy="300" fill="#ff8412" r="4.5"></circle>
+</g>
+<!-- Dial Hub -->
+<g filter="url(#hand-shadow)" id="hub-group">
+<circle cx="170" cy="300" fill="#3a3e47" id="hub-base" r="13"></circle>
+<circle cx="170" cy="300" fill="url(#hub-grad)" r="13"></circle>
+<circle cx="170" cy="300" fill="#ff8412" id="hub-pin" r="3.5"></circle>
+</g>
+</g>
+</svg>
+<!-- Bottom-Left Pill: time until the next ping, replaced by the style name for 5s after a dot click -->
+<div class="pill-style" id="pill-style">
+<span id="style-time">0h00m00s</span>
+<span id="style-label">
+<span class="style-title" id="style-name">Graphite</span>
+<span class="style-index" id="style-count">02 / 05</span>
+</span>
+</div>
+</div>
+</div>
+<!-- 5 Finish Navigation Dots under the widget -->
+<div class="theme-dots" id="dots-container">
+<div class="dot-pip" data-index="0"></div>
+<div class="dot-pip active" data-index="1"></div>
+<div class="dot-pip" data-index="2"></div>
+<div class="dot-pip" data-index="3"></div>
+<div class="dot-pip" data-index="4"></div>
+</div>
+</div>
+<div class="controls-hud" id="config-menu">
+<div class="hud-row">
+<label for="f-start">Start</label>
+<input id="f-start" type="time" value="09:00"/>
+</div>
+<div class="hud-row">
+<label for="f-delay">Delay</label>
+<select id="f-delay">
+<option value="0">0m</option>
+<option value="300">5m</option>
+<option value="600">10m</option>
+<option value="900">15m</option>
+</select>
+</div>
+<div class="hud-row">
+<label for="f-duration">Duration</label>
+<select id="f-duration">
+<option value="3600">1h</option>
+<option value="7200">2h</option>
+<option value="10800">3h</option>
+<option value="14400">4h</option>
+</select>
+</div>
+<div class="hud-row">
+<label for="f-sound">Sound</label>
+<select id="f-sound">
+<option>Beep</option>
+<option>Chime</option>
+<option>Bell</option>
+</select>
+</div>
+<div class="hud-row">
+<label for="f-interval">Interval</label>
+<select id="f-interval">
+<option value="5">5s</option>
+<option value="300">5m</option>
+<option value="600">10m</option>
+<option value="900">15m</option>
+<option value="1800">30m</option>
+<option value="3600">1h</option>
+</select>
+</div>
+<div class="hud-row">
+<label for="f-size">Radius</label>
+<input id="f-size" type="range" min="160" max="340" value="265"/>
+</div>
+<div class="hud-row">
+<label for="f-zoom">Zoom</label>
+<input id="f-zoom" type="range" min="160" max="400" value="265"/>
+</div>
+<div class="hud-row">
+<label for="f-x">X offset</label>
+<input id="f-x" type="range" min="-80" max="80" value="0"/>
+</div>
+<div class="hud-row">
+<label for="f-y">Y offset</label>
+<input id="f-y" type="range" min="-80" max="80" value="0"/>
+</div>
+<div class="hud-actions">
+<button class="hud-btn primary" id="btn-start">Start</button>
+<button class="hud-btn" id="btn-pause" disabled>Pause</button>
+</div>
+<div class="hud-status"><strong id="status-label">Idle</strong></div>
+</div>
+</div>
+<script>
+/**
+ * PINGER CLOCK
+ * Hands count up from 0h0m0s within each interval; the display resets at every
+ * interval boundary. A scheduled start time + delay begins the run.
+ */
+
+const FINISHES = [
+  {
+    name: "Porcelain",
+    indexStr: "01 / 05",
+    timeStr: "10 08",
+    hourAngle: -60,   // ~10 o'clock relative
+    minAngle: 48,     // ~8 min
+    pageBg: "#e8eaed",
+    scheme: "light",
+    shadow: "0 40px 90px -20px rgba(0,0,0,0.18), 0 20px 45px -15px rgba(0,0,0,0.12)",
+    pipAccent: "#1a1c20",
+    tokens: {
+      wBg: "#f6f7f9",
+      wBorder: "rgba(0, 0, 0, 0.08)",
+      wInnerGlow: "inset 0 1px 2px 0 rgba(255, 255, 255, 0.9), inset 0 -2px 4px 0 rgba(0, 0, 0, 0.06)",
+      wRay: "rgba(0, 0, 0, 0.04)",
+      wTickMinor: "rgba(0, 0, 0, 0.2)",
+      wTickMajor: "#05b356",
+      wTickGlow: "0 0 8px rgba(5, 179, 86, 0.4)",
+      wNum: "rgba(0, 0, 0, 0.45)",
+      wHandHour: "#f4f5f7",
+      wHandMin: "#e6e9ee",
+      wHandInlay: "#05b356",
+      wHandSec: "#ff5216",
+      wHub: "#dcdfe4",
+      wHubDot: "#ff5216",
+      wPillBg: "rgba(255, 255, 255, 0.72)",
+      wPillBorder: "rgba(0, 0, 0, 0.08)",
+      wPillText: "#181a1d",
+      wPillSub: "rgba(0, 0, 0, 0.45)"
+    }
+  },
+  {
+    name: "Graphite",
+    indexStr: "02 / 05",
+    timeStr: "03 07",
+    hourAngle: 5,     // ~3 o'clock
+    minAngle: -48,    // ~7 min
+    pageBg: "#121316",
+    scheme: "dark",
+    shadow: "0 45px 110px -20px rgba(0,0,0,0.8), 0 25px 50px -15px rgba(0,0,0,0.65)",
+    pipAccent: "#76ea19",
+    tokens: {
+      wBg: "#1d1e22",
+      wBorder: "rgba(255, 255, 255, 0.08)",
+      wInnerGlow: "inset 0 1px 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 2px 0 rgba(0, 0, 0, 0.6)",
+      wRay: "rgba(255, 255, 255, 0.035)",
+      wTickMinor: "rgba(255, 255, 255, 0.14)",
+      wTickMajor: "#76ea19",
+      wTickGlow: "0 0 10px rgba(118, 234, 25, 0.65)",
+      wNum: "rgba(255, 255, 255, 0.45)",
+      wHandHour: "#2e3138",
+      wHandMin: "#26292f",
+      wHandInlay: "#76ea19",
+      wHandSec: "#ff8412",
+      wHub: "#3a3e47",
+      wHubDot: "#ff8412",
+      wPillBg: "rgba(255, 255, 255, 0.06)",
+      wPillBorder: "rgba(255, 255, 255, 0.09)",
+      wPillText: "#ffffff",
+      wPillSub: "rgba(255, 255, 255, 0.45)"
+    }
+  },
+  {
+    name: "Clay",
+    indexStr: "03 / 05",
+    timeStr: "05 24",
+    hourAngle: 72,
+    minAngle: 144,
+    pageBg: "#3a322d",
+    scheme: "dark",
+    shadow: "0 40px 100px -20px rgba(26,19,15,0.7), 0 20px 45px -15px rgba(26,19,15,0.5)",
+    pipAccent: "#e06c4b",
+    tokens: {
+      wBg: "#4a403a",
+      wBorder: "rgba(255, 240, 230, 0.1)",
+      wInnerGlow: "inset 0 1px 1px 0 rgba(255, 255, 255, 0.15), inset 0 -2px 3px 0 rgba(0,0,0,0.3)",
+      wRay: "rgba(255, 235, 220, 0.045)",
+      wTickMinor: "rgba(255, 235, 220, 0.2)",
+      wTickMajor: "#e06c4b",
+      wTickGlow: "0 0 12px rgba(224, 108, 75, 0.65)",
+      wNum: "rgba(255, 235, 220, 0.5)",
+      wHandHour: "#2c2420",
+      wHandMin: "#352c27",
+      wHandInlay: "#e06c4b",
+      wHandSec: "#f5a25d",
+      wHub: "#3d322b",
+      wHubDot: "#f5a25d",
+      wPillBg: "rgba(255, 245, 238, 0.08)",
+      wPillBorder: "rgba(255, 245, 238, 0.12)",
+      wPillText: "#fcefe6",
+      wPillSub: "rgba(252, 239, 230, 0.5)"
+    }
+  },
+  {
+    name: "Deep sea",
+    indexStr: "04 / 05",
+    timeStr: "08 42",
+    hourAngle: -100,
+    minAngle: 252,
+    pageBg: "#0b1522",
+    scheme: "dark",
+    shadow: "0 40px 105px -20px rgba(4,10,18,0.85), 0 20px 45px -15px rgba(4,10,18,0.7)",
+    pipAccent: "#3ee8f5",
+    tokens: {
+      wBg: "#112236",
+      wBorder: "rgba(120, 200, 255, 0.12)",
+      wInnerGlow: "inset 0 1px 1px 0 rgba(160, 225, 255, 0.2), inset 0 -2px 4px 0 rgba(0,0,0,0.5)",
+      wRay: "rgba(120, 200, 255, 0.04)",
+      wTickMinor: "rgba(120, 200, 255, 0.18)",
+      wTickMajor: "#3ee8f5",
+      wTickGlow: "0 0 12px rgba(62, 232, 245, 0.7)",
+      wNum: "rgba(160, 220, 255, 0.5)",
+      wHandHour: "#091726",
+      wHandMin: "#0d1f33",
+      wHandInlay: "#3ee8f5",
+      wHandSec: "#64b5f6",
+      wHub: "#152e4a",
+      wHubDot: "#3ee8f5",
+      wPillBg: "rgba(62, 232, 245, 0.08)",
+      wPillBorder: "rgba(62, 232, 245, 0.14)",
+      wPillText: "#e2f8fc",
+      wPillSub: "rgba(180, 235, 248, 0.5)"
+    }
+  },
+  {
+    name: "Signal",
+    indexStr: "05 / 05",
+    timeStr: "12 15",
+    hourAngle: 0,
+    minAngle: 90,
+    pageBg: "#5c1813",
+    scheme: "dark",
+    shadow: "0 40px 110px -20px rgba(40,8,6,0.8), 0 20px 45px -15px rgba(40,8,6,0.6)",
+    pipAccent: "#fff3db",
+    tokens: {
+      wBg: "#8f241c",
+      wBorder: "rgba(255, 255, 255, 0.14)",
+      wInnerGlow: "inset 0 1px 1px 0 rgba(255, 220, 200, 0.25), inset 0 -2px 4px 0 rgba(0,0,0,0.35)",
+      wRay: "rgba(255, 255, 255, 0.05)",
+      wTickMinor: "rgba(255, 240, 220, 0.25)",
+      wTickMajor: "#fff3db",
+      wTickGlow: "0 0 12px rgba(255, 243, 219, 0.8)",
+      wNum: "rgba(255, 240, 225, 0.6)",
+      wHandHour: "#450e0a",
+      wHandMin: "#57130d",
+      wHandInlay: "#fff3db",
+      wHandSec: "#fde8b3",
+      wHub: "#691710",
+      wHubDot: "#fff3db",
+      wPillBg: "rgba(0, 0, 0, 0.22)",
+      wPillBorder: "rgba(255, 255, 255, 0.12)",
+      wPillText: "#fff8eb",
+      wPillSub: "rgba(255, 245, 230, 0.5)"
+    }
+  }
+];
+
+// Helper: Responsive scaling for 1080x1080 stage
+function updateStageScale() {
+  const stage = document.getElementById("stage");
+  const winW = window.innerWidth;
+  const winH = window.innerHeight;
+  const scale = Math.min(winW / 1080, winH / 1080) * 0.94;
+  stage.style.transform = `scale(${scale})`;
+}
+window.addEventListener("resize", updateStageScale);
+updateStageScale();
+
+// Build Geometry: Center at (170, 300), Radius = 265px
+const CX = 170;
+const CY = 300;
+const RADIUS = 265;
+
+function setupDialGeometry(radius = RADIUS) {
+  const raysGroup = document.getElementById("dial-rays");
+  const ticksGroup = document.getElementById("dial-ticks");
+  const majorPillsGroup = document.getElementById("dial-major-pills");
+  const numbersGroup = document.getElementById("dial-numbers");
+
+  // 1. Faint rays radiating outward from center across the visible arc
+  let raysHTML = "";
+  for (let deg = -80; deg <= 80; deg += 10) {
+    const rad = (deg * Math.PI) / 180;
+    const x2 = CX + Math.cos(rad) * 450;
+    const y2 = CY + Math.sin(rad) * 450;
+    raysHTML += `<line x1="${CX}" y1="${CY}" x2="${x2}" y2="${y2}" stroke="var(--w-ray)" stroke-width="1.2" stroke-dasharray="2 3" />`;
+  }
+  raysGroup.innerHTML = raysHTML;
+
+  // 2. Minor ticks for minutes 0..25 (excluding the 6 major hours 0, 5, 10, 15, 20, 25)
+  let ticksHTML = "";
+  for (let m = 0; m <= 25; m++) {
+    if (m % 5 !== 0) {
+      const clockDeg = m * 6;
+      const angleRad = ((clockDeg - 90) * Math.PI) / 180;
+      const rInner = radius - 40;
+      const rOuter = radius - 26;
+      const x1 = CX + Math.cos(angleRad) * rInner;
+      const y1 = CY + Math.sin(angleRad) * rInner;
+      const x2 = CX + Math.cos(angleRad) * rOuter;
+      const y2 = CY + Math.sin(angleRad) * rOuter;
+
+      ticksHTML += `
+        <line class="minor-tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" 
+              stroke="var(--w-tick-minor)" stroke-width="2.2" stroke-linecap="round" />
+      `;
+    }
+  }
+  ticksGroup.innerHTML = ticksHTML;
+
+  // 3. Explicit glowing accent pills and numerals for the 6 visible hours: [12, 1, 2, 3, 4, 5]
+  // Angles: 12 -> 0°, 1 -> 30°, 2 -> 60°, 3 -> 90°, 4 -> 120°, 5 -> 150°
+  const visibleHours = [
+    { hour: 12, clockDeg: 0 },
+    { hour: 1,  clockDeg: 30 },
+    { hour: 2,  clockDeg: 60 },
+    { hour: 3,  clockDeg: 90 },
+    { hour: 4,  clockDeg: 120 },
+    { hour: 5,  clockDeg: 150 }
+  ];
+
+  let pillsHTML = "";
+  let numsHTML = "";
+
+  visibleHours.forEach(({ hour, clockDeg }) => {
+    const angleRad = ((clockDeg - 90) * Math.PI) / 180;
+
+    // Glowing rounded capsule pill marker along the radial ray
+    const rInner = radius - 58;
+    const rOuter = radius - 28;
+    const x1 = CX + Math.cos(angleRad) * rInner;
+    const y1 = CY + Math.sin(angleRad) * rInner;
+    const x2 = CX + Math.cos(angleRad) * rOuter;
+    const y2 = CY + Math.sin(angleRad) * rOuter;
+
+    pillsHTML += `
+      <line class="major-pill-marker" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" 
+            stroke="var(--w-tick-major)" stroke-width="8.5" stroke-linecap="round"
+            filter="url(#glow-accent)" />
+    `;
+
+    // Hour numeral placed outside the highlighted capsule
+    const rNum = (hour === 12) ? (radius - 2) : radius;
+    const nx = CX + Math.cos(angleRad) * rNum;
+    const ny = CY + Math.sin(angleRad) * rNum;
+
+    numsHTML += `
+      <text x="${nx}" y="${ny}" fill="var(--w-num)" font-family="'Geist Mono', monospace" font-size="19" font-weight="600"
+            text-anchor="middle" dominant-baseline="central"
+            transform="rotate(${clockDeg}, ${nx}, ${ny})">${hour}</text>
+    `;
+  });
+
+  majorPillsGroup.innerHTML = pillsHTML;
+  numbersGroup.innerHTML = numsHTML;
+}
+setupDialGeometry(Number(document.getElementById("f-size").value));
+
+const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+
+// Runtime state. Elapsed time is anchored to a performance.now() timestamp so
+// tab backgrounding cannot drift or skip the run.
+const state = {
+  status: "idle", // idle | scheduled | running | paused | completed
+  scheduledStartMs: 0,
+  runEndMs: 0,
+  runLimitMs: 0,
+  activeElapsedMs: 0,
+  elapsedAnchorMs: 0,
+  lastIntervalIndexPlayed: 0,
+  config: { delaySec: 300, durationSec: 3600, intervalSec: 300, sound: "Beep" }
+};
+
+function formatElapsed(totalSec) {
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor(totalSec / 60) % 60;
+  const s = Math.floor(totalSec) % 60;
+  return `${h}h${String(m).padStart(2, "0")}m${String(s).padStart(2, "0")}s`;
+}
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function formatClockTime(ms) {
+  const d = new Date(ms);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+// Session window for the selected start time. A start time that already passed
+// today still runs (immediately) while its window — start + delay + duration —
+// has not ended; a window that is over rolls to tomorrow.
+function computeWindow(hhmm, delaySec, durationSec) {
+  const [h, m] = hhmm.split(":").map(Number);
+  const day = new Date();
+  day.setHours(h, m, 0, 0);
+
+  let startMs = day.getTime() + delaySec * 1000;
+  if (Date.now() >= startMs + durationSec * 1000) {
+    day.setDate(day.getDate() + 1);
+    startMs = day.getTime() + delaySec * 1000;
+  }
+  return { startMs, endMs: startMs + durationSec * 1000 };
+}
+
+const REWIND_MS = 600;
+
+// Angle of one hand during a cycle. At a boundary the hand is not snapped back
+// to zero: it keeps turning clockwise through the rest of its circle and lands
+// on 0h0m0s exactly as the next interval begins.
+function handAngle(inIntervalSec, degPerSec, intervalSec, cyclesDone) {
+  const angle = (inIntervalSec * degPerSec) % 360;
+  if (cyclesDone < 1 || inIntervalSec * 1000 >= REWIND_MS) return angle;
+
+  const p = (inIntervalSec * 1000) / REWIND_MS;
+  const ease = p * p * (3 - 2 * p);
+  const from = (intervalSec * degPerSec) % 360; // where the hand sat at the boundary
+  const to = ((REWIND_MS / 1000) * degPerSec) % 360; // where it sits when the sweep ends
+  return from + (360 + to - from) * ease;
+}
+
+// Hands count up within the interval: each boundary rewinds them to 0h0m0s.
+function renderClock() {
+  const intervalSec = state.config.intervalSec;
+  const elapsedSec = state.activeElapsedMs / 1000;
+  const inInterval = elapsedSec % intervalSec;
+  const cyclesDone = Math.floor(elapsedSec / intervalSec);
+
+  // Hand art at rest points at 3 o'clock, while 12 o'clock is -90deg on this dial.
+  const setHand = (id, angle) =>
+    document.getElementById(id).setAttribute("transform", `rotate(${angle - 90}, ${CX}, ${CY})`);
+
+  setHand("hour-group", handAngle(inInterval, 30 / 3600, intervalSec, cyclesDone));
+  setHand("min-group", handAngle(inInterval, 6 / 60, intervalSec, cyclesDone));
+  setHand("sec-group", handAngle(inInterval, 6, intervalSec, cyclesDone));
+  // Pill counts down to the next ping while the hands count up.
+  document.getElementById("style-time").textContent = formatElapsed(Math.ceil(intervalSec - inInterval));
+}
+
+function applyFinishTokens(finish) {
+  const root = document.documentElement;
+  const t = finish.tokens;
+
+  // Page background & Widget shadow
+  root.style.setProperty("--stage-bg", finish.pageBg);
+  root.style.setProperty("--widget-shadow", finish.shadow);
+  root.style.setProperty("--pip-accent", finish.pipAccent);
+  root.style.setProperty("--w-scheme", finish.scheme);
+
+  // 17 Widget Tokens
+  root.style.setProperty("--w-bg", t.wBg);
+  root.style.setProperty("--w-border", t.wBorder);
+  root.style.setProperty("--w-inner-glow", t.wInnerGlow);
+  root.style.setProperty("--w-ray", t.wRay);
+  root.style.setProperty("--w-tick-minor", t.wTickMinor);
+  root.style.setProperty("--w-tick-major", t.wTickMajor);
+  root.style.setProperty("--w-tick-glow", t.wTickGlow);
+  root.style.setProperty("--w-num", t.wNum);
+  root.style.setProperty("--w-hand-hour", t.wHandHour);
+  root.style.setProperty("--w-hand-min", t.wHandMin);
+  root.style.setProperty("--w-hand-inlay", t.wHandInlay);
+  root.style.setProperty("--w-hand-sec", t.wHandSec);
+  root.style.setProperty("--w-hub", t.wHub);
+  root.style.setProperty("--w-hub-dot", t.wHubDot);
+  root.style.setProperty("--w-pill-bg", t.wPillBg);
+  root.style.setProperty("--w-pill-border", t.wPillBorder);
+  root.style.setProperty("--w-pill-text", t.wPillText);
+  root.style.setProperty("--w-pill-sub", t.wPillSub);
+
+  // Update direct SVG fill/stroke elements
+  document.getElementById("hour-body").setAttribute("fill", t.wHandHour);
+  document.getElementById("hour-inlay").setAttribute("fill", t.wHandInlay);
+  document.getElementById("min-body").setAttribute("fill", t.wHandMin);
+  document.getElementById("min-inlay").setAttribute("fill", t.wHandInlay);
+  document.getElementById("sec-needle").setAttribute("stroke", t.wHandSec);
+  document.getElementById("sec-tail").setAttribute("stroke", t.wHandSec);
+  document.getElementById("hub-base").setAttribute("fill", t.wHub);
+  document.getElementById("hub-pin").setAttribute("fill", t.wHubDot);
+}
+
+// Built-in WebAudio tones (created lazily on the first Start/Resume click).
+let audioCtx = null;
+
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+}
+
+function tone(freq, delaySec, durSec, type = "sine", peak = 0.3) {
+  const t0 = audioCtx.currentTime + delaySec;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.linearRampToValueAtTime(peak, t0 + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durSec);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(t0);
+  osc.stop(t0 + durSec + 0.02);
+}
+
+const SOUNDS = {
+  Beep: () => tone(880, 0, 0.15, "square", 0.2),
+  Chime: () => {
+    tone(660, 0, 0.25);
+    tone(990, 0.12, 0.45);
+  },
+  Bell: () => {
+    tone(523.25, 0, 1.6, "sine", 0.35);
+    tone(1046.5, 0, 1.1, "sine", 0.12);
+  }
+};
+
+function playSelectedSound(name) {
+  if (!audioCtx) return;
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  (SOUNDS[name] || SOUNDS.Beep)();
+}
+
+const els = {
+  start: document.getElementById("f-start"),
+  delay: document.getElementById("f-delay"),
+  duration: document.getElementById("f-duration"),
+  sound: document.getElementById("f-sound"),
+  interval: document.getElementById("f-interval"),
+  startBtn: document.getElementById("btn-start"),
+  pauseBtn: document.getElementById("btn-pause"),
+  status: document.getElementById("status-label"),
+  size: document.getElementById("f-size"),
+  zoom: document.getElementById("f-zoom"),
+  offX: document.getElementById("f-x"),
+  offY: document.getElementById("f-y")
+};
+
+function readConfig() {
+  state.config = {
+    delaySec: Number(els.delay.value),
+    durationSec: Number(els.duration.value),
+    intervalSec: Number(els.interval.value),
+    sound: els.sound.value
+  };
+}
+
+// Every menu change applies to the live session: interval and sound take effect
+// on the next frame/ping, duration re-sets the run limit, and while the session
+// is still scheduled the window is recomputed (starting at once if it opened).
+function applyConfig(source) {
+  readConfig();
+
+  if (state.status === "scheduled" && els.start.value) {
+    const win = computeWindow(els.start.value, state.config.delaySec, state.config.durationSec);
+    state.scheduledStartMs = win.startMs;
+    state.runEndMs = win.endMs;
+    state.runLimitMs = state.config.durationSec * 1000;
+    if (Date.now() >= win.startMs) beginRunning(win.endMs - Date.now());
+  } else if (state.status === "running" || state.status === "paused") {
+    if (source === "f-duration") state.runLimitMs = state.config.durationSec * 1000;
+    // count pings from the new interval rather than the old cycle's index
+    if (source === "f-interval") {
+      state.lastIntervalIndexPlayed = Math.floor(state.activeElapsedMs / 1000 / state.config.intervalSec);
+    }
+  }
+
+  if (state.status === "running") renderClock();
+  updateStatusUI();
+}
+
+// Zoom and offset act on the whole dial (geometry, numbers, hands, hub).
+function applyDial() {
+  const k = Number(els.zoom.value) / RADIUS;
+  document.getElementById("dial-root").setAttribute(
+    "transform",
+    `translate(${Number(els.offX.value)} ${Number(els.offY.value)}) translate(${CX} ${CY}) scale(${k}) translate(${-CX} ${-CY})`
+  );
+}
+
+function formatRemaining(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor(total / 60) % 60;
+  const s = total % 60;
+  if (h) return `${h}h ${pad2(m)}m`;
+  return m ? `${m}m ${pad2(s)}s` : `${s}s`;
+}
+
+function updateStatusUI() {
+  const labels = { idle: "Idle", running: "Running", paused: "Paused", completed: "Completed" };
+  if (state.status === "scheduled") {
+    const now = new Date();
+    const d = new Date(state.scheduledStartMs);
+    const tomorrow = new Date(now.getTime() + 86400000).toDateString();
+    const when = d.toDateString() === now.toDateString()
+      ? formatClockTime(state.scheduledStartMs)
+      : d.toDateString() === tomorrow
+        ? `tomorrow ${formatClockTime(state.scheduledStartMs)}`
+        : `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${formatClockTime(state.scheduledStartMs)}`;
+    els.status.textContent =
+      `Scheduled · starts ${when} · in ${formatRemaining(state.scheduledStartMs - Date.now())}`;
+  } else {
+    els.status.textContent = labels[state.status];
+  }
+  els.pauseBtn.textContent = state.status === "paused" ? "Resume" : "Pause";
+  els.pauseBtn.disabled = !(state.status === "running" || state.status === "paused");
+}
+
+function beginRunning(limitMs) {
+  state.runLimitMs = limitMs;
+  state.activeElapsedMs = 0;
+  state.elapsedAnchorMs = performance.now();
+  state.lastIntervalIndexPlayed = 0;
+  state.status = "running";
+}
+
+function startSession() {
+  const hhmm = els.start.value;
+  if (!hhmm) return;
+  readConfig();
+
+  const win = computeWindow(hhmm, state.config.delaySec, state.config.durationSec);
+  state.scheduledStartMs = win.startMs;
+  state.runEndMs = win.endMs;
+  state.activeElapsedMs = 0;
+  state.lastIntervalIndexPlayed = 0;
+
+  if (Date.now() >= win.startMs) {
+    // Start time already passed but the window is still open: run now, ending on schedule.
+    beginRunning(win.endMs - Date.now());
+  } else {
+    state.runLimitMs = state.config.durationSec * 1000;
+    state.status = "scheduled";
+  }
+
+  initAudio();
+  updateStatusUI();
+  renderClock();
+}
+
+function togglePause() {
+  if (state.status === "running") {
+    state.activeElapsedMs = performance.now() - state.elapsedAnchorMs;
+    state.status = "paused";
+  } else if (state.status === "paused") {
+    state.elapsedAnchorMs = performance.now() - state.activeElapsedMs;
+    state.status = "running";
+    initAudio();
+  } else {
+    return;
+  }
+  updateStatusUI();
+}
+
+let lastCountdownSec = -1;
+
+function tick(now) {
+  if (state.status === "scheduled") {
+    const remainingSec = Math.ceil((state.scheduledStartMs - Date.now()) / 1000);
+    if (remainingSec <= 0) {
+      beginRunning(state.runLimitMs);
+      updateStatusUI();
+    } else if (remainingSec !== lastCountdownSec) {
+      lastCountdownSec = remainingSec;
+      updateStatusUI();
+    }
+  }
+
+  if (state.status === "running") {
+    state.activeElapsedMs = now - state.elapsedAnchorMs;
+    const durationMs = state.runLimitMs;
+
+    if (state.activeElapsedMs >= durationMs) {
+      state.activeElapsedMs = durationMs;
+      state.status = "completed";
+      updateStatusUI();
+    } else {
+      const intervalIndex = Math.floor(state.activeElapsedMs / SECOND_MS / state.config.intervalSec);
+      if (intervalIndex > state.lastIntervalIndexPlayed) {
+        state.lastIntervalIndexPlayed = intervalIndex;
+        playSelectedSound(state.config.sound);
+      }
+    }
+    renderClock();
+  }
+
+  requestAnimationFrame(tick);
+}
+
+function selectFinish(index) {
+  const finish = FINISHES[index];
+  applyFinishTokens(finish);
+  document.getElementById("style-name").textContent = finish.name;
+  document.getElementById("style-count").textContent = finish.indexStr;
+  document.querySelectorAll(".dot-pip").forEach((dot, idx) => {
+    dot.classList.toggle("active", idx === index);
+  });
+}
+
+els.startBtn.addEventListener("click", startSession);
+els.pauseBtn.addEventListener("click", togglePause);
+const stylePill = document.getElementById("pill-style");
+let styleLabelTimer;
+document.querySelectorAll(".dot-pip").forEach((dot) => {
+  dot.addEventListener("click", () => {
+    selectFinish(Number(dot.dataset.index));
+    stylePill.classList.add("show-label");
+    clearTimeout(styleLabelTimer);
+    styleLabelTimer = setTimeout(() => stylePill.classList.remove("show-label"), 5000);
+  });
+});
+
+["f-start", "f-delay", "f-duration", "f-interval", "f-sound"].forEach((id) => {
+  document.getElementById(id).addEventListener("change", () => applyConfig(id));
+});
+[els.zoom, els.offX, els.offY].forEach((el) => el.addEventListener("input", applyDial));
+els.size.addEventListener("input", () => setupDialGeometry(Number(els.size.value)));
+
+selectFinish(1);
+updateStatusUI();
+applyDial();
+renderClock();
+requestAnimationFrame(tick);
+</script>
+</body></html>
