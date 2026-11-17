@@ -25,7 +25,7 @@
 - One pill only (bottom left): it counts down to the next ping, and shows the theme name and index for 5s after a style dot is clicked. The separate top-left time pill is retired. The countdown uses the theme's muted text colour (no bold).
 - Hour and minute hands are thin (about half the original weight) with a proportionally smaller hub; Porcelain uses off-white hands.
 - The config menu takes its colours from the active finish, so it stays legible on the light Porcelain theme.
-- The menu closes with a ✕ in its footer or a tap outside it, and reopens from a ☰ button in the top right corner. On phone widths (≤480px) it is a single-column sheet that starts closed.
+- The menu closes with a ✕ in its footer or a tap outside it, and reopens from a ☰ button in the top right corner. On phone widths (≤480px) it is a single-column sheet that takes the bottom half and scrolls inside itself, so the clock stays visible above it; it starts closed.
 
 ## Scope
 

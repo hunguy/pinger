@@ -205,13 +205,18 @@
     box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.5);
     user-select: none;
     z-index: 100;
+    /* Fade + lift on show; display transitions discretely so the exit can play too. */
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.2s ease, transform 0.2s ease, display 0.2s allow-discrete;
   }
 
   .hud-row {
-    display: flex;
+    display: grid;
+    /* One fixed label column keeps every control the same width, in the same column. */
+    grid-template-columns: 84px minmax(0, 1fr);
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    column-gap: 12px;
   }
 
   .hud-row label {
@@ -221,7 +226,6 @@
   }
 
   .controls-hud input[type="range"] {
-    flex: 0 0 150px;
     height: 32px;
     margin: 0;
     background: transparent;
@@ -231,7 +235,6 @@
 
   .controls-hud input:not([type="range"]),
   .controls-hud select {
-    flex: 0 0 150px;
     height: 32px;
     padding: 0 10px;
     border-radius: 10px;
@@ -296,6 +299,16 @@
   }
   .controls-hud[hidden] {
     display: none;
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+
+  /* Closed -> open start state, so the panel fades in instead of popping. */
+  @starting-style {
+    .controls-hud:not([hidden]) {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
   }
 
   /* Hamburger shown while the menu is closed; ✕ badge rides on the menu's corner. */
@@ -380,7 +393,6 @@
       grid-column: 1 / -1;
     }
 
-    /* Narrow cells: let the control take the leftover width so labels never wrap. */
     .hud-row label {
       white-space: nowrap;
     }
@@ -388,18 +400,37 @@
     .controls-hud input[type="range"],
     .controls-hud input:not([type="range"]),
     .controls-hud select {
-      flex: 1 1 0;
       min-width: 0;
       height: 30px;
     }
   }
 
-  /* Phones: one control per row, scrollable if the screen is short. */
+  /* Phones: the sheet owns the bottom half and scrolls inside it, so the clock above stays visible. */
   @media (max-width: 480px) {
     .controls-hud {
       grid-template-columns: 1fr;
-      max-height: calc(100dvh - 20px);
+      max-height: calc(50dvh - 10px);
       overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    #viewport-wrapper {
+      transition: height 0.2s ease;
+    }
+
+    /* Exit: slide the whole sheet off the bottom, staying opaque so it travels with the clock. */
+    .controls-hud[hidden] {
+      opacity: 1;
+      transform: translateY(calc(100% + 10px));
+    }
+
+    body:has(.controls-hud:not([hidden])) #viewport-wrapper {
+      height: 50dvh;
+    }
+
+    /* Body centres its child; anchor it so the shortened wrapper starts at the top. */
+    body:has(.controls-hud:not([hidden])) {
+      align-items: flex-start;
     }
   }
 

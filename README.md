@@ -34,8 +34,8 @@ returns to the defaults.
 
 The menu closes with the ✕ in its footer, or by tapping anywhere outside it, and
 reopens with the ☰ button in the top right corner. At phone widths (≤480px) it
-is a single-column sheet, one control per row, and starts closed so it does not
-cover the clock.
+docks to the bottom half of the screen, scrolls inside itself, and leaves the
+clock visible above it; it starts closed so the clock opens unobstructed.
 
 ## Run locally
 
