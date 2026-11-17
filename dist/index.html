@@ -20,7 +20,7 @@
     /* Stage default */
     --stage-bg: #141416;
     --widget-shadow: 0 40px 100px -20px rgba(0,0,0,0.65), 0 20px 40px -15px rgba(0,0,0,0.5);
-    
+
     /* 17 Widget tokens for active theme */
     --w-bg: #1d1e22;
     --w-border: rgba(255, 255, 255, 0.07);
@@ -776,10 +776,10 @@ function setupDialGeometry(radius = RADIUS) {
   const majorPillsGroup = document.getElementById("dial-major-pills");
   const numbersGroup = document.getElementById("dial-numbers");
 
-  // 1. Faint rays radiating outward from center across the visible arc
+  // 1. Faint rays radiating outward from center, one per minute from 12 o'clock across the arc
   let raysHTML = "";
-  for (let deg = -80; deg <= 80; deg += 10) {
-    const rad = (deg * Math.PI) / 180;
+  for (let minute = 0; minute <= 25; minute++) {
+    const rad = ((minute * 6 - 90) * Math.PI) / 180;
     const x2 = CX + Math.cos(rad) * 450;
     const y2 = CY + Math.sin(rad) * 450;
     raysHTML += `<line x1="${CX}" y1="${CY}" x2="${x2}" y2="${y2}" stroke="var(--w-ray)" stroke-width="1.2" stroke-dasharray="2 3" />`;
@@ -800,7 +800,7 @@ function setupDialGeometry(radius = RADIUS) {
       const y2 = CY + Math.sin(angleRad) * rOuter;
 
       ticksHTML += `
-        <line class="minor-tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" 
+        <line class="minor-tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
               stroke="var(--w-tick-minor)" stroke-width="2.2" stroke-linecap="round" />
       `;
     }
@@ -833,7 +833,7 @@ function setupDialGeometry(radius = RADIUS) {
     const y2 = CY + Math.sin(angleRad) * rOuter;
 
     pillsHTML += `
-      <line class="major-pill-marker" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" 
+      <line class="major-pill-marker" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
             stroke="var(--w-tick-major)" stroke-width="8.5" stroke-linecap="round"
             filter="url(#glow-accent)" />
     `;
