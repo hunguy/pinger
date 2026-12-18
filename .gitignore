@@ -1,1 +1,13 @@
+# macOS
 .DS_Store
+
+# Local tooling
+.claude/
+.serena/
+
+# Dependencies & secrets
+node_modules/
+.env
+.env.*
+!.env.example
+
