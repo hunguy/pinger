@@ -440,6 +440,67 @@
       animation-duration: 0.01ms !important;
     }
   }
+
+  /* Tauri menu-bar popover: rounded frosted dark glass shell around the clock. */
+  body.tauri-popover {
+    background: transparent !important;
+    overflow: hidden;
+  }
+
+  body.tauri-popover #viewport-wrapper {
+    width: 100vw;
+    height: 100vh;
+    border-radius: 28px;
+    overflow: hidden;
+    background: rgba(18, 18, 20, 0.52);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 0 0 0.5px rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(40px) saturate(160%);
+    -webkit-backdrop-filter: blur(40px) saturate(160%);
+  }
+
+  /* Popover is ~420px wide, so phone/narrow media queries would otherwise dock
+     the settings sheet to the bottom half (50dvh). Use the full panel instead. */
+  body.tauri-popover .controls-hud {
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    grid-template-columns: none;
+  }
+
+  body.tauri-popover:has(.controls-hud:not([hidden])) #viewport-wrapper {
+    height: 100vh;
+  }
+
+  body.tauri-popover:has(.controls-hud:not([hidden])) {
+    align-items: center;
+  }
+
+  body.tauri-popover #stage {
+    width: 700px;
+    height: 700px;
+    gap: 24px;
+  }
+
+  body.tauri-popover .menu-toggle {
+    top: 14px;
+    right: 14px;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    font-size: 15px;
+  }
 </style>
 </head>
 <body>
@@ -754,15 +815,21 @@ const FINISHES = [
   }
 ];
 
-// Helper: Responsive scaling for 1080x1080 stage
+// Helper: Responsive scaling for stage (1080x1080 in web, 700x700 in Tauri popover)
 function updateStageScale() {
   const stage = document.getElementById("stage");
-  const winW = window.innerWidth;
-  const winH = window.innerHeight;
-  const scale = Math.min(winW / 1080, winH / 1080) * 0.94;
+  const wrapper = document.getElementById("viewport-wrapper");
+  const isPopover = document.body.classList.contains("tauri-popover");
+  const refSize = isPopover ? 700 : 1080;
+  const winW = (wrapper && wrapper.clientWidth) || window.innerWidth;
+  const winH = (wrapper && wrapper.clientHeight) || window.innerHeight;
+  const scale = Math.min(winW / refSize, winH / refSize) * 0.94;
   stage.style.transform = `scale(${scale})`;
 }
 window.addEventListener("resize", updateStageScale);
+if (window.ResizeObserver) {
+  new ResizeObserver(updateStageScale).observe(document.getElementById("viewport-wrapper"));
+}
 updateStageScale();
 
 // Build Geometry: Center at (170, 300), Radius = 265px
@@ -1019,11 +1086,19 @@ function playSelectedSound(name) {
   (SOUNDS[name] || SOUNDS.Beep)();
 }
 
+const tauriApi = window.__TAURI__;
+const IS_TAURI = Boolean(tauriApi && tauriApi.core && typeof tauriApi.core.invoke === "function");
+if (IS_TAURI) {
+  document.body.classList.add("tauri-popover");
+  updateStageScale();
+}
+
 const menuEl = document.getElementById("config-menu");
 const menuOpenBtn = document.getElementById("menu-open");
 function setMenuOpen(open) {
   menuEl.hidden = !open;
   menuOpenBtn.hidden = open;
+  requestAnimationFrame(updateStageScale);
 }
 document.getElementById("menu-close").addEventListener("click", () => setMenuOpen(false));
 menuOpenBtn.addEventListener("click", () => setMenuOpen(true));
@@ -1031,8 +1106,8 @@ menuOpenBtn.addEventListener("click", () => setMenuOpen(true));
 document.addEventListener("pointerdown", (event) => {
   if (!menuEl.hidden && !menuEl.contains(event.target)) setMenuOpen(false);
 });
-// Phones open with the menu closed so the sheet does not cover the clock.
-setMenuOpen(innerWidth > 480);
+// Phones and the Tauri popover open with the menu closed so the clock stays unobstructed.
+setMenuOpen(!IS_TAURI && innerWidth > 480);
 
 const els = {
   start: document.getElementById("f-start"),
@@ -1049,6 +1124,16 @@ const els = {
   offY: document.getElementById("f-y")
 };
 
+function readConfigPayload() {
+  return {
+    startTime: els.start.value || "09:00",
+    delaySec: Number(els.delay.value),
+    durationSec: Number(els.duration.value),
+    intervalSec: Number(els.interval.value),
+    sound: els.sound.value
+  };
+}
+
 function readConfig() {
   state.config = {
     delaySec: Number(els.delay.value),
@@ -1058,11 +1143,37 @@ function readConfig() {
   };
 }
 
+function applyRemoteState(snap) {
+  if (!snap) return;
+  state.status = snap.status;
+  state.scheduledStartMs = snap.scheduledStartMs;
+  state.runEndMs = snap.runEndMs;
+  state.runLimitMs = snap.runLimitMs;
+  state.activeElapsedMs = snap.activeElapsedMs;
+  state.lastIntervalIndexPlayed = snap.lastIntervalIndexPlayed;
+  state.elapsedAnchorMs = performance.now() - snap.activeElapsedMs;
+  state.config = {
+    delaySec: snap.config.delaySec,
+    durationSec: snap.config.durationSec,
+    intervalSec: snap.config.intervalSec,
+    sound: snap.config.sound
+  };
+  updateStatusUI();
+  renderClock();
+}
+
 // Every menu change applies to the live session: interval and sound take effect
 // on the next frame/ping, duration re-sets the run limit, and while the session
 // is still scheduled the window is recomputed (starting at once if it opened).
 function applyConfig(source) {
   readConfig();
+  if (IS_TAURI) {
+    tauriApi.core
+      .invoke("update_config", { source: source || null, config: readConfigPayload() })
+      .then(applyRemoteState)
+      .catch((err) => console.error("update_config failed", err));
+    return;
+  }
 
   if (state.status === "scheduled" && els.start.value) {
     const win = computeWindow(els.start.value, state.config.delaySec, state.config.durationSec);
@@ -1139,6 +1250,14 @@ function startSession() {
   if (!hhmm) return;
   readConfig();
 
+  if (IS_TAURI) {
+    tauriApi.core
+      .invoke("start_session", { config: readConfigPayload() })
+      .then(applyRemoteState)
+      .catch((err) => console.error("start_session failed", err));
+    return;
+  }
+
   const win = computeWindow(hhmm, state.config.delaySec, state.config.durationSec);
   state.scheduledStartMs = win.startMs;
   state.runEndMs = win.endMs;
@@ -1159,6 +1278,15 @@ function startSession() {
 }
 
 function togglePause() {
+  if (IS_TAURI) {
+    if (state.status !== "running" && state.status !== "paused") return;
+    tauriApi.core
+      .invoke("toggle_pause")
+      .then(applyRemoteState)
+      .catch((err) => console.error("toggle_pause failed", err));
+    return;
+  }
+
   if (state.status === "running") {
     state.activeElapsedMs = performance.now() - state.elapsedAnchorMs;
     state.status = "paused";
@@ -1175,6 +1303,21 @@ function togglePause() {
 let lastCountdownSec = -1;
 
 function tick(now) {
+  if (IS_TAURI) {
+    if (state.status === "scheduled") {
+      const remainingSec = Math.ceil((state.scheduledStartMs - Date.now()) / 1000);
+      if (remainingSec > 0 && remainingSec !== lastCountdownSec) {
+        lastCountdownSec = remainingSec;
+        updateStatusUI();
+      }
+    } else if (state.status === "running") {
+      state.activeElapsedMs = Math.min(state.runLimitMs, Math.max(0, now - state.elapsedAnchorMs));
+      renderClock();
+    }
+    requestAnimationFrame(tick);
+    return;
+  }
+
   if (state.status === "scheduled") {
     const remainingSec = Math.ceil((state.scheduledStartMs - Date.now()) / 1000);
     if (remainingSec <= 0) {
@@ -1269,6 +1412,33 @@ selectFinish(1);
 updateStatusUI();
 applyDial();
 renderClock();
+if (IS_TAURI) {
+  tauriApi.event.listen("scheduler:state", (event) => applyRemoteState(event.payload));
+  tauriApi.core
+    .invoke("get_state")
+    .then((snap) => {
+      if (snap.status === "idle") {
+        return tauriApi.core.invoke("update_config", {
+          source: null,
+          config: readConfigPayload()
+        });
+      }
+      els.start.value = snap.config.startTime;
+      els.delay.value = String(snap.config.delaySec);
+      els.duration.value = String(snap.config.durationSec);
+      els.interval.value = String(snap.config.intervalSec);
+      els.sound.value = snap.config.sound;
+      return snap;
+    })
+    .then(applyRemoteState)
+    .catch((err) => console.error("tauri init failed", err));
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      tauriApi.core.invoke("get_state").then(applyRemoteState).catch(() => {});
+    }
+  });
+}
 requestAnimationFrame(tick);
 </script>
 </body></html>

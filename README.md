@@ -43,6 +43,10 @@ reopens with the ☰ button in the top right corner. At phone widths (≤480px) 
 docks to the bottom half of the screen, scrolls inside itself, and leaves the
 clock visible above it; it starts closed so the clock opens unobstructed.
 
+## macOS menu-bar app
+
+A Tauri 2 menu-bar wrapper lives in [`macos/`](macos/). See [`macos/README.md`](macos/README.md) for how to **develop** (`npx @tauri-apps/cli dev`) and **build** `Pinger.app`.
+
 ## Run locally
 
 Double-clicking `dist/index.html` works, but serving it is closer to production:
